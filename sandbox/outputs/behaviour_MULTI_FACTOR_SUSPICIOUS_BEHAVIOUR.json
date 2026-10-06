@@ -1,0 +1,16 @@
+{
+  "scenario_id": "MULTI_FACTOR_SUSPICIOUS_BEHAVIOUR",
+  "file_count": 5,
+  "bytes_read": 50,
+  "bytes_written": 50,
+  "data_volume": 0,
+  "connection_count": 5,
+  "failed_login_count": 3,
+  "new_destination_count": 1,
+  "destination_count": 0,
+  "access_frequency": 5,
+  "duration": 0.0,
+  "behaviour_features": {
+    "event_count": 3
+  }
+}

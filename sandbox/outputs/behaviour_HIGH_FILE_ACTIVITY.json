@@ -1,0 +1,16 @@
+{
+  "scenario_id": "HIGH_FILE_ACTIVITY",
+  "file_count": 5,
+  "bytes_read": 50,
+  "bytes_written": 50,
+  "data_volume": 0,
+  "connection_count": 0,
+  "failed_login_count": 0,
+  "new_destination_count": 0,
+  "destination_count": 0,
+  "access_frequency": 5,
+  "duration": 0.0,
+  "behaviour_features": {
+    "event_count": 1
+  }
+}

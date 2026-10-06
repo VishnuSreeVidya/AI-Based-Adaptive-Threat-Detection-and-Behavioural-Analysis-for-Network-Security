@@ -1,0 +1,16 @@
+{
+  "scenario_id": "HIGH_DATA_VOLUME",
+  "file_count": 4,
+  "bytes_read": 4096,
+  "bytes_written": 4096,
+  "data_volume": 4096,
+  "connection_count": 0,
+  "failed_login_count": 0,
+  "new_destination_count": 0,
+  "destination_count": 0,
+  "access_frequency": 0,
+  "duration": 0.0,
+  "behaviour_features": {
+    "event_count": 1
+  }
+}
