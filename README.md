@@ -62,6 +62,54 @@ Once running, visit:
 - http://127.0.0.1:8000/health (returns \{"status": "ok"}\)
 - http://127.0.0.1:8000/docs (Swagger UI)
 
+## Frontend (Phase 12)
+
+React security dashboard in `frontend/` (Vite + React 18). It consumes the Phase 11 API only; no backend logic was changed beyond a CORS policy restricted to the Vite dev origins.
+
+### Prerequisites
+
+- Node.js 18+ and npm (verified on Node 24 / npm 11)
+
+### Install dependencies
+
+```bash
+cd frontend
+npm install
+```
+
+### Configure the API base URL (optional)
+
+`frontend/.env.example` documents the setting; copy it to `frontend/.env` to override the default (`http://127.0.0.1:8001`):
+
+```bash
+VITE_API_BASE_URL=http://127.0.0.1:8001
+```
+
+### Run both apps
+
+Terminal 1 — backend (port 8001, matching the dashboard default):
+
+```bash
+uvicorn backend.app.main:app --reload --host 127.0.0.1 --port 8001
+```
+
+Terminal 2 — frontend dev server:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Then open http://127.0.0.1:5173. Verify the API at http://127.0.0.1:8001/health.
+
+### Frontend commands
+
+```bash
+npm test         # Vitest + Testing Library (43 tests)
+npm run build    # production build to frontend/dist
+npm run preview  # serve the production build locally
+```
+
 ## Notes
 
 - No real database connection is established at this stage; configuration is provided for future use.
