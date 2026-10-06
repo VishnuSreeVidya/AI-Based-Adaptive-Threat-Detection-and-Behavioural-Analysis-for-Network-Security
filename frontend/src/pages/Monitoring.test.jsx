@@ -74,4 +74,22 @@ describe('Monitoring page', () => {
     expect(select).toBeInTheDocument()
     expect(select.options.length).toBeGreaterThanOrEqual(4)
   })
+
+  it('calls the resume control API when paused', async () => {
+    const fetchMock = installFetchMock({
+      'GET /api/v1/monitoring/status': jsonResponse({ state: 'PAUSED', events_count: 0, results_count: 0 }),
+      'GET /api/v1/monitoring/events': jsonResponse({ events: [] }),
+      'POST /api/v1/monitoring/resume': jsonResponse({ state: 'RUNNING' }),
+    })
+    render(<Monitoring />)
+    const button = await screen.findByRole('button', { name: 'RESUME' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/monitoring/resume'),
+        expect.objectContaining({ method: 'POST' })
+      )
+    )
+  })
 })

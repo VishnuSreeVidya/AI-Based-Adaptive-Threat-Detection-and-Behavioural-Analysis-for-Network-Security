@@ -13,3 +13,4 @@ class DetectionResponse(BaseModel):
     anomaly_score: float = 0.0
     initial_risk_score: float = 0.0
     initial_risk_category: str = "LOW"
+    missing_feature_count: int = 0

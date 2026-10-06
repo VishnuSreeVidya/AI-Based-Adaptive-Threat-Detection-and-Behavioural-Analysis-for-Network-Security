@@ -76,6 +76,7 @@ export const api = {
     status: () => request('/api/v1/monitoring/status'),
     start: () => request('/api/v1/monitoring/start', { method: 'POST' }),
     pause: () => request('/api/v1/monitoring/pause', { method: 'POST' }),
+    resume: () => request('/api/v1/monitoring/resume', { method: 'POST' }),
     stop: () => request('/api/v1/monitoring/stop', { method: 'POST' }),
     events: () => request('/api/v1/monitoring/events'),
   },

@@ -1,6 +1,7 @@
 from __future__ import annotations
-from typing import List
-from pydantic import BaseModel
+
+from typing import Any, Dict, List
+from pydantic import BaseModel, Field
 
 
 class RiskRequest(BaseModel):
@@ -17,3 +18,5 @@ class RiskResponse(BaseModel):
     refined_risk_score: float
     risk_category: str
     decision: str
+    reasons: List[str] = Field(default_factory=list)
+    decision_trace: Dict[str, Any] = Field(default_factory=dict)

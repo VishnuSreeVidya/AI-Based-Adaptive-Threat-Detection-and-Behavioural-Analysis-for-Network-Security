@@ -18,6 +18,11 @@ def pause() -> dict:
     return {"state": MON.state.value}
 
 
+def resume() -> dict:
+    MON.resume()
+    return {"state": MON.state.value}
+
+
 def stop() -> dict:
     MON.stop()
     return {"state": MON.state.value}

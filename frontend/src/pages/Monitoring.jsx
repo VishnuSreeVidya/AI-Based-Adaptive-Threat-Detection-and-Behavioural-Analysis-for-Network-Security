@@ -75,13 +75,16 @@ export function Monitoring() {
         desc="Control and observation of the Phase 9 monitoring orchestrator over REST. Light polling only — the interval is configurable."
       />
 
-      <Card title="Monitoring Controls" sub="POST /api/v1/monitoring/(start|pause|stop)">
+      <Card title="Monitoring Controls" sub="POST /api/v1/monitoring/(start|pause|resume|stop)">
         <div className="mon-controls">
           <button type="button" className="btn btn--primary" disabled={actionBusy !== null || state === 'RUNNING'} onClick={() => runAction('start')}>
             {actionBusy === 'start' ? 'Starting…' : 'START'}
           </button>
           <button type="button" className="btn" disabled={actionBusy !== null || state !== 'RUNNING'} onClick={() => runAction('pause')}>
             {actionBusy === 'pause' ? 'Pausing…' : 'PAUSE'}
+          </button>
+          <button type="button" className="btn" disabled={actionBusy !== null || state !== 'PAUSED'} onClick={() => runAction('resume')}>
+            {actionBusy === 'resume' ? 'Resuming…' : 'RESUME'}
           </button>
           <button type="button" className="btn btn--danger" disabled={actionBusy !== null || state === 'STOPPED'} onClick={() => runAction('stop')}>
             {actionBusy === 'stop' ? 'Stopping…' : 'STOP'}

@@ -11,10 +11,12 @@ import { api } from '../services/api'
 import { formatScore } from '../utils/format'
 
 const EXAMPLE_FEATURES = {
-  packet_count: 180,
-  duration: 2.5,
-  bytes_transferred: 2400,
-  connection_count: 14,
+  flow_duration: 2.5,
+  Header_Length: 180,
+  'Protocol Type': 6,
+  Rate: 14.2,
+  'Tot size': 2400,
+  rst_count: 4,
 }
 
 function parseFeatures(text) {
@@ -69,8 +71,10 @@ export function ThreatDetection() {
       <div className="grid grid--2">
         <Card title="Analysis Input" sub="POST /api/v1/detection/analyze">
           <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 12.5 }}>
-            Provide a feature vector as a JSON object. Only numeric feature values are accepted by the backend —
-            no files, commands or executables are ever processed by this dashboard.
+            Provide a feature vector as a JSON object using the dataset's 41 feature names (an example subset is
+            pre-filled). Features you omit are scored as 0.0 and reported back as a missing-feature count — the
+            response is a real Phase 3/Phase 4 model prediction, not a placeholder. Only numeric feature values are
+            accepted by the backend — no files, commands or executables are ever processed by this dashboard.
           </p>
           <div className="field">
             <label className="field__label" htmlFor="features-json">Features (JSON object)</label>
@@ -105,6 +109,9 @@ export function ThreatDetection() {
               <div className="kv"><span className="kv__key">Anomaly score</span><span className="kv__value">{formatScore(d.anomaly_score * 100)}%</span></div>
               <div className="kv"><span className="kv__key">Initial risk score</span><span className="kv__value">{formatScore(d.initial_risk_score)}</span></div>
               <div className="kv"><span className="kv__key">Initial risk category</span><span className="kv__value"><RiskBadge value={d.initial_risk_category}>{d.initial_risk_category}</RiskBadge></span></div>
+              {typeof d.missing_feature_count === 'number' && d.missing_feature_count > 0 ? (
+                <div className="kv"><span className="kv__key">Features defaulted to 0.0</span><span className="kv__value">{d.missing_feature_count}</span></div>
+              ) : null}
             </div>
           ) : null}
         </Card>

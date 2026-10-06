@@ -105,7 +105,7 @@ Then open http://127.0.0.1:5173. Verify the API at http://127.0.0.1:8001/health.
 ### Frontend commands
 
 ```bash
-npm test         # Vitest + Testing Library (43 tests)
+npm test         # Vitest + Testing Library (44 tests)
 npm run build    # production build to frontend/dist
 npm run preview  # serve the production build locally
 ```
