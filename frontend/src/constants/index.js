@@ -13,6 +13,9 @@ export const MONITORING_STATES = {
   PAUSED: { label: 'Paused', className: 'state-paused' },
 }
 
+// Controlled Phase 14 telemetry scenarios for POST /monitoring/process.
+export const MONITORING_SCENARIOS = ['NORMAL', 'SUSPICIOUS', 'HIGH_RISK', 'ANOMALOUS']
+
 // Controlled Phase 6 sandbox scenarios exposed by the backend.
 export const SCENARIOS = [
   {

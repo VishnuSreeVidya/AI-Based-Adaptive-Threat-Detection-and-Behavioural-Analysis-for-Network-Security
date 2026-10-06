@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 from monitoring.aggregator import aggregate_events
 from monitoring.errors import MonitoringError, MonitoringValidationError
@@ -12,21 +12,65 @@ from monitoring.state import MonitorState
 from monitoring.synthetic_source import SyntheticMonitoringSource
 from monitoring.window import MonitoringWindow
 
-from ml.risk.fuzzy_engine import RiskEngine
-from ml.risk.decision import AdaptiveRiskDecision
-
 __all__ = ["MonitoringOrchestrator"]
+
+WindowAnalyzer = Callable[[Dict[str, Any]], Dict[str, Any]]
+
+# Defaults used only when window analysis itself fails (e.g. a trained
+# artifact is unavailable). Decisions are never hard-coded otherwise: they
+# always come from the shared adaptive-risk pipeline.
+ANALYSIS_FAILURE_DEFAULTS: Dict[str, Any] = {
+    "malicious_probability": 0.0,
+    "classification": "UNKNOWN",
+    "anomaly_score": 0.0,
+    "initial_risk_score": 0.0,
+    "initial_risk_category": "UNKNOWN",
+    "behaviour_deviation_score": 0.0,
+    "behaviour_category": "UNKNOWN",
+    "behavioural_adjustment": 0.0,
+    "refined_risk_score": 0.0,
+    "risk_category": "UNKNOWN",
+    "decision": "MONITORING_ERROR",
+    "reasons": ["window analysis unavailable"],
+    "top_contributors": [],
+}
 
 
 class MonitoringOrchestrator:
-    def __init__(self, source: MonitoringSource | None = None, limits: MonitorLimits | None = None):
+    # Lazily-resolved shared analyzer (backend window analysis service), so
+    # importing this module never creates an import cycle with backend.app.
+    _default_analyzer: Optional[WindowAnalyzer] = None
+
+    def __init__(
+        self,
+        source: MonitoringSource | None = None,
+        limits: MonitorLimits | None = None,
+        analyzer: WindowAnalyzer | None = None,
+    ):
         self.source = source or SyntheticMonitoringSource()
         self.limits = limits or MonitorLimits()
         self.state = MonitorState.STOPPED
         self.events: List[TelemetryEvent] = []
         self.results: List[Dict[str, Any]] = []
-        self._risk = RiskEngine()
-        self._decide = AdaptiveRiskDecision()
+        self._analyzer = analyzer
+
+    @classmethod
+    def _resolve_default_analyzer(cls) -> WindowAnalyzer:
+        if cls._default_analyzer is None:
+            from backend.app.services.window_analysis_service import (  # noqa: PLC0415
+                analyze_window,
+            )
+
+            cls._default_analyzer = analyze_window
+        return cls._default_analyzer
+
+    def _analyze_window(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        analyzer = self._analyzer or self._resolve_default_analyzer()
+        result = analyzer(payload)
+        if not isinstance(result, dict):
+            raise MonitoringError("window analyzer returned a non-object result")
+        return result
+
 
     def start(self) -> None:
         if self.state != MonitorState.STOPPED:
@@ -74,43 +118,35 @@ class MonitoringOrchestrator:
         w_events = self._collect_window_events(max_count=5)
         feats = aggregate_events(w_events)
         ts = time.time()
-        res = {
+        res: Dict[str, Any] = {
             "timestamp": ts,
             "window_id": wid,
             "monitoring_state": self.state.value,
+            "source_scenario": getattr(self.source, "scenario", None),
             "features": feats,
-            "malicious_probability": 0.1,
-            "anomaly_score": 0.1,
-            "initial_risk_score": 10.0,
-            "behaviour_deviation_score": 5.0,
-            "refined_risk_score": 10.0,
-            "risk_category": "LOW",
-            "decision": "ALLOW",
-            "reasons": [],
-            "top_contributors": [],
+        }
+        payload = {
+            "window_id": wid,
+            "timestamp": ts,
+            "features": feats,
+            "events": [e.to_dict() for e in w_events],
         }
         try:
-            dec = self._decide.decide(
-                initial_risk_score=res["initial_risk_score"],
-                malicious_probability=res["malicious_probability"],
-                anomaly_score=res["anomaly_score"],
-                behaviour_deviation_score=res["behaviour_deviation_score"],
-                top_contributors=[],
-            )
-            res.update(
-                {
-                    "refined_risk_score": dec.refined_risk_score,
-                    "risk_category": dec.risk_category,
-                    "decision": dec.decision,
-                    "reasons": dec.reasons,
-                }
-            )
-        except Exception:
-            res["decision"] = "MONITORING_ERROR"
+            analysis = self._analyze_window(payload)
+        except Exception as exc:  # analysis failures are reported, never raised
+            analysis = dict(ANALYSIS_FAILURE_DEFAULTS)
+            analysis["reasons"] = [f"window analysis failed: {exc}"]
+            res["analysis_error"] = str(exc)
+        res.update(analysis)
+        for key, value in ANALYSIS_FAILURE_DEFAULTS.items():
+            res.setdefault(key, value)
+        if not res.get("top_contributors"):
+            res["top_contributors"] = res.get("behaviour_top_contributors", [])
         self.results.append(res)
         while len(self.results) > self.limits.retention_limit:
             self.results.pop(0)
         return res
+
 
     def status(self) -> Dict[str, Any]:
         return {

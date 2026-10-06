@@ -92,4 +92,62 @@ describe('Monitoring page', () => {
       )
     )
   })
+
+  it('processes a selected controlled scenario through the process API', async () => {
+    const fetchMock = installFetchMock({
+      'GET /api/v1/monitoring/status': jsonResponse({ state: 'RUNNING', events_count: 1, results_count: 1 }),
+      'GET /api/v1/monitoring/events': jsonResponse({ events: [] }),
+      'POST /api/v1/monitoring/process': jsonResponse({
+        window_id: 'w-proc',
+        malicious_probability: 0.567,
+        anomaly_score: 0.259,
+        refined_risk_score: 56.88,
+        risk_category: 'MEDIUM',
+        decision: 'ALERT/VERIFY/RESTRICT',
+      }),
+    })
+    render(<Monitoring />)
+    const select = await screen.findByLabelText(/Scenario/)
+    await userEvent.selectOptions(select, 'SUSPICIOUS')
+    const button = await screen.findByRole('button', { name: 'PROCESS' })
+    await waitFor(() => expect(button).toBeEnabled())
+    await userEvent.click(button)
+    await waitFor(() =>
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/api/v1/monitoring/process'),
+        expect.objectContaining({ method: 'POST', body: JSON.stringify({ scenario: 'SUSPICIOUS' }) })
+      )
+    )
+  })
+
+  it('disables the process control while monitoring is stopped', async () => {
+    installFetchMock(monitoringRoutes())
+    render(<Monitoring />)
+    const button = await screen.findByRole('button', { name: 'PROCESS' })
+    expect(button).toBeDisabled()
+  })
+
+  it('renders malicious probability and anomaly score columns for windows', async () => {
+    installFetchMock({
+      'GET /api/v1/monitoring/status': jsonResponse({ state: 'RUNNING', events_count: 1, results_count: 1 }),
+      'GET /api/v1/monitoring/events': jsonResponse({
+        events: [
+          {
+            timestamp: 1700000000,
+            window_id: 'w-mp',
+            malicious_probability: 0.037,
+            anomaly_score: 0.006,
+            refined_risk_score: 21.15,
+            risk_category: 'LOW',
+            decision: 'ALLOW',
+          },
+        ],
+      }),
+    })
+    render(<Monitoring />)
+    expect(await screen.findByText('0.037')).toBeInTheDocument()
+    expect(screen.getByText('0.006')).toBeInTheDocument()
+    expect(screen.getByText('MP')).toBeInTheDocument()
+    expect(screen.getByText('AN')).toBeInTheDocument()
+  })
 })

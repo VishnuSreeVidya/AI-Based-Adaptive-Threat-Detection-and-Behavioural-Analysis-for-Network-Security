@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException
 from monitoring.errors import MonitoringError
-from backend.app.api.schemas.monitoring import StatusResponse
+from backend.app.api.schemas.monitoring import ProcessRequest, StatusResponse
 from backend.app.services import monitoring_service
 
 router = APIRouter()
@@ -41,3 +41,8 @@ def stop():
 @router.get("/monitoring/events")
 def events():
     return {"events": monitoring_service.events()}
+
+
+@router.post("/monitoring/process")
+def process(req: ProcessRequest):
+    return _transition(lambda: monitoring_service.process_window(req.scenario))

@@ -6,7 +6,7 @@ import { RiskBadge } from '../components/common/RiskBadge'
 import { EmptyState, ErrorState, LoadingState } from '../components/common/States'
 import { useApiRequest } from '../hooks/useApiRequest'
 import { api } from '../services/api'
-import { MONITORING_STATES, POLL_INTERVALS, DEFAULT_POLL_INTERVAL } from '../constants'
+import { MONITORING_STATES, MONITORING_SCENARIOS, POLL_INTERVALS, DEFAULT_POLL_INTERVAL } from '../constants'
 import { formatScore, formatTime } from '../utils/format'
 
 const STATE_TONE = { RUNNING: 'low', PAUSED: 'medium', STOPPED: 'neutral' }
@@ -46,6 +46,7 @@ function RiskTrend({ events }) {
 export function Monitoring() {
   const [poll, setPoll] = useState(DEFAULT_POLL_INTERVAL)
   const [actionBusy, setActionBusy] = useState(null)
+  const [scenario, setScenario] = useState(MONITORING_SCENARIOS[0])
 
   const status = useApiRequest(() => api.monitoring.status(), { interval: poll })
   const events = useApiRequest(() => api.monitoring.events(), { interval: poll })
@@ -65,6 +66,19 @@ export function Monitoring() {
     }
   }
 
+  const runProcess = async () => {
+    setActionBusy('process')
+    try {
+      await api.monitoring.process(scenario)
+    } catch {
+      // A failed process call is surfaced by re-fetching state below.
+    } finally {
+      setActionBusy(null)
+      status.trigger()
+      events.trigger()
+    }
+  }
+
   const state = status.data?.state
   const stateMeta = MONITORING_STATES[state]
 
@@ -75,7 +89,7 @@ export function Monitoring() {
         desc="Control and observation of the Phase 9 monitoring orchestrator over REST. Light polling only — the interval is configurable."
       />
 
-      <Card title="Monitoring Controls" sub="POST /api/v1/monitoring/(start|pause|resume|stop)">
+      <Card title="Monitoring Controls" sub="POST /api/v1/monitoring/(start|pause|resume|stop|process)">
         <div className="mon-controls">
           <button type="button" className="btn btn--primary" disabled={actionBusy !== null || state === 'RUNNING'} onClick={() => runAction('start')}>
             {actionBusy === 'start' ? 'Starting…' : 'START'}
@@ -88,6 +102,20 @@ export function Monitoring() {
           </button>
           <button type="button" className="btn btn--danger" disabled={actionBusy !== null || state === 'STOPPED'} onClick={() => runAction('stop')}>
             {actionBusy === 'stop' ? 'Stopping…' : 'STOP'}
+          </button>
+          <label className="field__label" htmlFor="process-scenario">Scenario</label>
+          <select id="process-scenario" className="select poll-select" value={scenario} onChange={(e) => setScenario(e.target.value)}>
+            {MONITORING_SCENARIOS.map((s) => (
+              <option key={s} value={s}>{s}</option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn btn--primary"
+            disabled={actionBusy !== null || (state !== 'RUNNING' && state !== 'PAUSED')}
+            onClick={runProcess}
+          >
+            {actionBusy === 'process' ? 'Processing…' : 'PROCESS'}
           </button>
           <span className="topbar__spacer" />
           <label className="field__label" htmlFor="poll-interval">Poll interval</label>
@@ -140,6 +168,8 @@ export function Monitoring() {
                     <tr>
                       <th>Time</th>
                       <th>Window</th>
+                      <th>MP</th>
+                      <th>AN</th>
                       <th>Risk</th>
                       <th>Category</th>
                       <th>Decision</th>
@@ -150,6 +180,8 @@ export function Monitoring() {
                       <tr key={e.window_id || i}>
                         <td className="mono">{formatTime(e.timestamp)}</td>
                         <td className="mono">{e.window_id || '—'}</td>
+                        <td className="mono">{typeof e.malicious_probability === 'number' ? e.malicious_probability.toFixed(3) : '—'}</td>
+                        <td className="mono">{typeof e.anomaly_score === 'number' ? e.anomaly_score.toFixed(3) : '—'}</td>
                         <td className="mono">{typeof e.refined_risk_score === 'number' ? formatScore(e.refined_risk_score) : '—'}</td>
                         <td><RiskBadge value={e.risk_category}>{e.risk_category || '—'}</RiskBadge></td>
                         <td>{e.decision || '—'}</td>
