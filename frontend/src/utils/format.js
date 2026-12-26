@@ -1,4 +1,4 @@
-import { RISK_ZONES } from '../constants'
+﻿import { RISK_ZONES } from '../constants'
 
 /** Clamp a numeric score to the valid 0-100 range. */
 export function clampScore(value) {

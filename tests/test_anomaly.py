@@ -578,6 +578,95 @@ def test_confusion_matrix_totals_consistent(metadata):
         assert abs(tp / (tp + fp) - d["per_class"]["MALICIOUS"]["precision"]) < 1e-9
 
 
+# ------------------------------------------- 13. GCAE explainability (Stage 3)
+def test_explain_one_shares_sum_to_one_and_are_sorted(detector, sample_rows):
+    res = detector.explain_one(sample_rows.iloc[0], top_k=len(detector.feature_names))
+    contributors = res["top_contributors"]
+    assert res["feature_space"] == "model_scaled"
+    assert len(contributors) == len(detector.feature_names) == 41
+    assert all(0.0 <= c["contribution"] <= 1.0 for c in contributors)
+    assert sum(c["contribution"] for c in contributors) == pytest.approx(1.0, abs=1e-9)
+    assert sum(c["squared_error"] for c in contributors) == pytest.approx(
+        res["total_squared_error"], rel=1e-9, abs=1e-12
+    )
+    for a, b in zip(contributors, contributors[1:]):
+        assert a["squared_error"] >= b["squared_error"]
+        assert a["contribution"] >= b["contribution"]
+    assert all(
+        set(c) == {
+            "feature",
+            "input_value",
+            "reconstructed_value",
+            "squared_error",
+            "contribution",
+        }
+        for c in contributors
+    )
+    # Default returns at most the top five.
+    assert len(detector.explain_one(sample_rows.iloc[0])["top_contributors"]) == 5
+    assert "not proof of attack" in res["disclaimer"].lower()
+
+
+def test_explain_one_handles_zero_total_error_safely():
+    import torch.nn as nn
+
+    class IdentityModel(nn.Module):
+        def forward(self, x, edge_index=None):
+            return x, x
+
+    cfg = GraphConfig(k=1)
+    ref = fit_reference_graph(np.arange(40, dtype=np.float32).reshape(10, 4), cfg)
+    detector = AnomalyDetector(
+        model=IdentityModel(),
+        model_config=None,
+        graph_config=cfg,
+        reference=ref,
+        threshold=0.5,
+        training_errors=np.array([0.1, 0.2], dtype=np.float64),
+        normalizer=AnomalyNormalizer(lo=0.0, hi=1.0),
+        feature_names=["f0", "f1", "f2", "f3"],
+        metadata={},
+        model_kind="autoencoder",
+    )
+    sample = {"f0": 1.0, "f1": 2.0, "f2": 3.0, "f3": 4.0}
+    res = detector.explain_one(sample)
+    assert res["total_squared_error"] == 0.0
+    assert len(res["top_contributors"]) == 4
+    for c in res["top_contributors"]:
+        assert c["squared_error"] == 0.0
+        assert c["contribution"] == 0.0
+    assert np.isfinite(res["reconstruction_error"])
+    assert np.isfinite(res["anomaly_score"])
+
+
+def test_explain_one_matches_predict_one(detector, sample_rows):
+    sample = sample_rows.iloc[0]
+    pred = detector.predict_one(sample)
+    exp = detector.explain_one(sample)
+    assert exp["reconstruction_error"] == pytest.approx(pred["reconstruction_error"], rel=1e-12)
+    assert exp["anomaly_score"] == pytest.approx(pred["anomaly_score"], rel=1e-12)
+    assert exp["percentile_score"] == pytest.approx(pred["percentile_score"], rel=1e-12)
+    assert exp["is_anomalous"] == pred["is_anomalous"]
+    assert exp["threshold_used"] == pred["threshold_used"]
+
+
+def test_explain_one_feature_order_matches_model_input_order(detector, sample_rows):
+    sample = sample_rows.iloc[0].to_dict()
+    target_index = 10
+    target = detector.feature_names[target_index]
+    sample[target] = 999.0
+    res = detector.explain_one(sample, top_k=len(detector.feature_names))
+    contributors = res["top_contributors"]
+    assert contributors[0]["feature"] == target
+    # Every contributor's input value is read from the aligned 41-feature row.
+    for c in contributors:
+        assert c["feature"] in detector.feature_names
+        assert c["input_value"] == pytest.approx(float(sample[c["feature"]]), rel=1e-6)
+    assert target in [
+        c["feature"] for c in res["top_contributors"][:5]
+    ]
+
+
 def test_baseline_comparison_recorded(metadata):
     comp = json.loads(Path("data/processed/phase4_results.json").read_text(encoding="utf-8"))["comparison"]
     assert comp["test_auc_gcae"] is not None

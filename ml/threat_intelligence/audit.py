@@ -30,5 +30,37 @@ class AuditLog:
         self.records.append(rec)
         return rec
 
+    def load_records(self, records: Any) -> None:
+        """Replace in-memory records from persisted dictionaries safely."""
+        loaded: List[AuditRecord] = []
+        if isinstance(records, list):
+            for rec in records:
+                if not isinstance(rec, dict):
+                    continue
+                try:
+                    timestamp = float(rec.get("timestamp"))
+                except (TypeError, ValueError):
+                    continue
+                if timestamp != timestamp or timestamp in (float("inf"), float("-inf")):
+                    continue
+                loaded.append(
+                    AuditRecord(
+                        timestamp=timestamp,
+                        event_type=str(rec.get("event_type") or ""),
+                        candidate_id=str(rec.get("candidate_id") or ""),
+                        actor=str(rec.get("actor") or ""),
+                        reason=str(rec.get("reason") or ""),
+                        previous_status=str(rec.get("previous_status") or ""),
+                        new_status=str(rec.get("new_status") or ""),
+                    )
+                )
+        self.records = loaded
+
+    def remove(self, record: AuditRecord) -> None:
+        try:
+            self.records.remove(record)
+        except ValueError:
+            pass
+
     def to_list(self) -> List[Dict[str, Any]]:
         return [r.to_dict() for r in self.records]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -11,6 +12,8 @@ from monitoring.source import MonitoringSource
 from monitoring.state import MonitorState
 from monitoring.synthetic_source import SyntheticMonitoringSource
 from monitoring.window import MonitoringWindow
+
+logger = logging.getLogger(__name__)
 
 __all__ = ["MonitoringOrchestrator"]
 
@@ -30,6 +33,7 @@ ANALYSIS_FAILURE_DEFAULTS: Dict[str, Any] = {
     "behavioural_adjustment": 0.0,
     "refined_risk_score": 0.0,
     "risk_category": "UNKNOWN",
+    "detection_status": "UNKNOWN",
     "decision": "MONITORING_ERROR",
     "reasons": ["window analysis unavailable"],
     "top_contributors": [],
@@ -94,6 +98,7 @@ class MonitoringOrchestrator:
         try:
             self.source.close()
         except Exception:
+            logger.warning("monitoring source close() failed", exc_info=True)
             pass
 
     def _collect_window_events(self, max_count: int = 10) -> List[TelemetryEvent]:
@@ -118,16 +123,21 @@ class MonitoringOrchestrator:
         w_events = self._collect_window_events(max_count=5)
         feats = aggregate_events(w_events)
         ts = time.time()
+        activity_id = getattr(self.source, "activity_id", None)
         res: Dict[str, Any] = {
             "timestamp": ts,
             "window_id": wid,
             "monitoring_state": self.state.value,
             "source_scenario": getattr(self.source, "scenario", None),
+            # Stable identity of the controlled activity this window observes
+            # (None for uncorrelated windows). Used by Core Idea 2 tracking.
+            "activity_id": activity_id,
             "features": feats,
         }
         payload = {
             "window_id": wid,
             "timestamp": ts,
+            "activity_id": activity_id,
             "features": feats,
             "events": [e.to_dict() for e in w_events],
         }

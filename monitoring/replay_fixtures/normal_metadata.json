@@ -1,0 +1,32 @@
+[
+  {
+    "timestamp": 1700000000.0,
+    "event_type": "connection_created",
+    "protocol": "HTTPS",
+    "source_port": 51000,
+    "destination_port": 443,
+    "destination_identifier": "203.0.113.10:443",
+    "packet_count": 1,
+    "byte_count": 66,
+    "connection_duration": 0.05,
+    "connection_frequency": 1,
+    "failed_connection_count": 0,
+    "new_destination": 0,
+    "metadata": {"replay_fixture": true}
+  },
+  {
+    "timestamp": 1700000000.1665,
+    "event_type": "data",
+    "protocol": "HTTPS",
+    "source_port": 51000,
+    "destination_port": 443,
+    "destination_identifier": "203.0.113.10:443",
+    "packet_count": 3,
+    "byte_count": 750,
+    "connection_duration": 0.015,
+    "connection_frequency": 1,
+    "failed_connection_count": 0,
+    "new_destination": 0,
+    "metadata": {"replay_fixture": true}
+  }
+]

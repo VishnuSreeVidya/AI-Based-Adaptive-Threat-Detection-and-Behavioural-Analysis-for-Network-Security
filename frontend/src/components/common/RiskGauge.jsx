@@ -39,8 +39,7 @@ export function RiskGauge({ value, size = 260 }) {
     <div className="gauge-wrap">
       <svg
         viewBox="0 0 200 116"
-        width={size}
-        height={size * 0.58}
+        style={{ width: '100%', maxWidth: size, height: 'auto' }}
         role="img"
         aria-label={`Risk score ${formatScore(v)} out of 100, category ${zone.label}`}
       >
@@ -70,7 +69,7 @@ export function RiskGauge({ value, size = 260 }) {
       <div className="gauge__legend" aria-hidden="true">
         {RISK_ZONES.map((z) => (
           <span key={z.label} style={{ color: `var(--${z.label.toLowerCase()})` }}>
-            {z.min}-{z.max} {z.label}
+            {z.rangeLabel} {z.label}
           </span>
         ))}
       </div>

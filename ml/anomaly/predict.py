@@ -20,7 +20,13 @@ import pandas as pd
 import torch
 
 from ml.anomaly.graph import GraphConfig, ReferenceGraph, build_evaluation_graph
-from ml.anomaly.threshold import AnomalyNormalizer, build_score_frame, reconstruct_and_score
+from ml.anomaly.threshold import (
+    AnomalyNormalizer,
+    build_score_frame,
+    empirical_percentile_scores,
+    reconstruct_and_score,
+    reconstruct_components,
+)
 
 DEFAULT_MODEL_PATH = Path("data/models/gcae_unknown_anomaly.pt")
 DEFAULT_METADATA_PATH = Path("data/models/gcae_unknown_anomaly_metadata.json")
@@ -131,6 +137,90 @@ class AnomalyDetector:
             "percentile_score": float(row["percentile_score"]),
             "is_anomalous": bool(row["is_anomalous"]),
             "threshold_used": float(row["threshold_used"]),
+            "interpretation": (
+                "Deviation from learned benign behaviour. Not a confirmation of malicious "
+                "or zero-day activity."
+            ),
+        }
+
+    def explain_one(
+        self,
+        sample: Union[Dict[str, Any], pd.Series, np.ndarray],
+        threshold: Optional[float] = None,
+        top_k: int = 5,
+    ) -> Dict[str, Any]:
+        """Score one sample and attribute its reconstruction error to features.
+
+        Uses ONE forward pass. Per-feature squared error is computed on the
+        41 model-scaled input features (StandardScaler units, contract order),
+        the same values the GCAE receives. Contribution share is
+        ``feature_squared_error / total_squared_error``. If the total error is
+        zero (perfect reconstruction), all shares are 0.0.
+
+        A high contribution means the feature contributed more to the
+        reconstruction error. It does not prove malicious or zero-day activity.
+        """
+        if isinstance(sample, pd.Series):
+            sample = sample.to_dict()
+        used = float(self.threshold if threshold is None else threshold)
+        frame = self._align_features(sample)
+        x = frame.to_numpy(dtype=np.float32)
+        data = build_evaluation_graph(self.reference, x, self.graph_config)
+        batch = 20000 if self.model_kind != "gcae" else None
+        errors, _, reconstructed = reconstruct_components(
+            self.model,
+            data.x,
+            data.edge_index,
+            batch_size=batch,
+            node_slice=data.query_slice,
+        )
+        error = float(errors[0])
+        rec_row = np.asarray(reconstructed[0], dtype=np.float64)
+        in_row = np.asarray(x[0], dtype=np.float64)
+        scores = self.normalizer.normalize(np.array([error], dtype=np.float64))
+        pct = float(
+            empirical_percentile_scores(
+                self.training_errors, np.array([error], dtype=np.float64)
+            )[0]
+        )
+
+        per_feature = (in_row - rec_row) ** 2
+        total = float(np.sum(per_feature))
+        if not np.isfinite(total) or total <= 1e-18:
+            shares = np.zeros_like(per_feature, dtype=np.float64)
+        else:
+            shares = per_feature / total
+
+        order = sorted(
+            range(len(self.feature_names)),
+            key=lambda i: (-float(per_feature[i]), self.feature_names[i]),
+        )
+        k = max(0, min(int(top_k), len(order)))
+        contributors = [
+            {
+                "feature": self.feature_names[i],
+                "input_value": float(in_row[i]),
+                "reconstructed_value": float(rec_row[i]),
+                "squared_error": float(per_feature[i]),
+                "contribution": float(shares[i]),
+            }
+            for i in order[:k]
+        ]
+        disclaimer = (
+            "Anomaly is not proof of attack; feature contributions explain the "
+            "reconstruction error only and do not confirm malicious or zero-day activity."
+        )
+        return {
+            "sample_id": 0,
+            "reconstruction_error": error,
+            "anomaly_score": float(scores[0]),
+            "percentile_score": pct,
+            "is_anomalous": bool(error > used),
+            "threshold_used": used,
+            "feature_space": "model_scaled",
+            "total_squared_error": total,
+            "top_contributors": contributors,
+            "disclaimer": disclaimer,
             "interpretation": (
                 "Deviation from learned benign behaviour. Not a confirmation of malicious "
                 "or zero-day activity."

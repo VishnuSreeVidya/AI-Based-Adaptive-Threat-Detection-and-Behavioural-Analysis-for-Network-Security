@@ -14,10 +14,10 @@ Expose existing pipeline (Phases 1–10) via REST API without modifying ML logic
 
 ## 2. API Architecture
 
-- ackend/app/main.py with routers and root/health
-- Routes: pi/routes/health.py, detection.py, isk.py, ehaviour.py, monitoring.py, 	hreats.py
-- Schemas: Pydantic models in pi/schemas/
-- Services: thin wrappers calling existing modules (ml/*, monitoring/*, sandbox/*)
+- `backend/app/main.py` with routers and root/health
+- Routes: `api/routes/health.py`, `detection.py`, `risk.py`, `behaviour.py`, `monitoring.py`, `threats.py`
+- Schemas: Pydantic models in `api/schemas/`
+- Services: thin wrappers calling existing modules (`ml/*`, `monitoring/*`, `sandbox/*`)
 
 ---
 

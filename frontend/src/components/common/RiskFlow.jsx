@@ -1,4 +1,4 @@
-import React from 'react'
+﻿import React from 'react'
 import { formatScore, riskDisplay, cn } from '../../utils/format'
 
 /**
@@ -28,7 +28,7 @@ export function RiskFlow({ model }) {
     <div className="flow" aria-label="Adaptive risk decision trace">
       {steps.map((s, i) => (
         <React.Fragment key={s.label}>
-          {i > 0 ? <div className="flow__arrow" aria-hidden="true">▼</div> : null}
+          {i > 0 ? <div className="flow__arrow" aria-hidden="true">↓</div> : null}
           <div className={cn('flow__step', s.highlight && 'flow__step--highlight')}>
             <span className="flow__step-label">{s.label}</span>
             <span className="flow__step-value">{s.value}</span>
@@ -45,3 +45,4 @@ export function RiskFlow({ model }) {
 }
 
 export default RiskFlow
+

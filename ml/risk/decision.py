@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from ml.risk.explainability import build_reasons, build_trace
+from ml.risk.explainability import build_override_reason, build_reasons, build_trace
 from ml.risk.refinement import (
     RefinementConfig,
     RefinedRiskResult,
@@ -74,6 +74,12 @@ class AdaptiveRiskDecision:
         rcfg = RefinementConfig(max_behavioural_adjustment=self.cfg.max_behavioural_adjustment, low_thresh=self.cfg.low_thresh, high_thresh=self.cfg.high_thresh)
         rres = compute_refined_risk(ir, bd, rcfg)
 
+        # Deterministic rationale for the override below, captured before the
+        # refined score is clamped so the reason reflects the trigger value.
+        override_reason = build_override_reason(
+            mp, an, rres.refined_risk_score, self.cfg.high_thresh
+        )
+
         # Override for high-confidence malicious case
         if mp > 0.9 or an > 0.9 or rres.refined_risk_score >= self.cfg.high_thresh:
             if rres.refined_risk_score < self.cfg.high_thresh:
@@ -94,6 +100,8 @@ class AdaptiveRiskDecision:
             dec = "BLOCK"
 
         reasons = build_reasons(mp, an, bd, top_contributors)
+        if override_reason:
+            reasons.append(override_reason)
         data = {
             "initial_risk_score": rres.initial_risk_score,
             "behaviour_deviation_score": rres.behaviour_deviation_score,

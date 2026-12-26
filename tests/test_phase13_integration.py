@@ -11,6 +11,7 @@ committed to git).
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -22,6 +23,8 @@ client = TestClient(app, raise_server_exceptions=False)
 
 RF_PATH = Path("data/models/known_threat_binary_rf.pkl")
 AE_PATH = Path("data/models/gcae_unknown_anomaly.pt")
+META_PATH = Path("data/processed/preprocessing_metadata.json")
+SCALER_PATH = Path("data/processed/scaler.pkl")
 X_TEST_PATH = Path("data/processed/X_test.parquet")
 Y_TEST_PATH = Path("data/processed/y_test.parquet")
 
@@ -59,6 +62,38 @@ def test_detection_partial_vector_is_scored_by_real_models():
     )
 
 
+@requires_models
+def test_detection_endpoint_returns_anomaly_explanation():
+    r = client.post(
+        "/api/v1/detection/analyze",
+        json={"features": {"rst_count": 4, "Rate": 12.0}},
+    )
+    assert r.status_code == 200
+    body = r.json()
+    # Existing fields stay present.
+    for key in (
+        "malicious_probability",
+        "classification",
+        "anomaly_score",
+        "reconstruction_error",
+        "is_anomalous",
+        "anomaly_score_threshold",
+    ):
+        assert key in body, key
+    exp = body["anomaly_explanation"]
+    assert exp["feature_space"] == "model_scaled"
+    assert "not proof of attack" in exp["disclaimer"].lower()
+    contributors = exp["top_contributors"]
+    assert 0 < len(contributors) <= 5
+    assert len({c["feature"] for c in contributors}) == len(contributors)
+    for c in contributors:
+        for key in ("feature", "input_value", "reconstructed_value", "squared_error", "contribution"):
+            assert key in c, key
+        assert 0.0 <= c["contribution"] <= 1.0
+    for a, b in zip(contributors, contributors[1:]):
+        assert a["squared_error"] >= b["squared_error"]
+
+
 @requires_split
 def test_detection_distinguishes_attack_from_benign_rows():
     import pandas as pd
@@ -73,6 +108,29 @@ def test_detection_distinguishes_attack_from_benign_rows():
 
     benign = X.loc[benign_idx[0]].to_dict()
     attack = X.loc[attack_idx[0]].to_dict()
+
+    # POST /api/v1/detection/analyze accepts RAW dataset-space features only:
+    # the endpoint (detection_service.analyze_raw ->
+    # monitoring.feature_adapter.transform_feature_dict) applies the fitted
+    # Phase 2 standardisation exactly once. X_test.parquet is stored ALREADY
+    # SCALED (model-space), so posting those rows as-is would standardise them
+    # a second time and corrupt the classification (benign row -> 0.78 /
+    # MALICIOUS). Reconstruct the raw rows deterministically from the saved
+    # scaler instead; the assertions below are unchanged.
+    import joblib
+
+    meta = json.loads(META_PATH.read_text(encoding="utf-8"))
+    scaler = joblib.load(SCALER_PATH)
+    feature_names = meta["feature_names"]
+
+    def _unscale(row):
+        raw = {}
+        for i, name in enumerate(feature_names):
+            raw[name] = float(row[name]) * float(scaler.scale_[i]) + float(scaler.mean_[i])
+        return raw
+
+    benign = _unscale(benign)
+    attack = _unscale(attack)
 
     r_benign = client.post("/api/v1/detection/analyze", json={"features": benign})
     r_attack = client.post("/api/v1/detection/analyze", json={"features": attack})

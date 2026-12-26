@@ -30,9 +30,9 @@ Phase 5 consumes the actual interfaces produced by Phases 3 and 4.
 | Input | Source | Range | Semantics |
 |---|---|---|---|
 | known_threat_probability | ThreatDetector.predict() → malicious_probability | [0, 1] | Probability produced by Phase 3 Random Forest (benign vs malicious). Threshold used: 0.05. |
-| anomaly_score | AnomalyDetector.predict() → nomaly_score | [0, 1] | Normalized reconstruction-error score from Phase 4 (linear stretch of raw MSE over benign-train 1st/99th percentiles). Carries no absolute meaning. |
+| anomaly_score | AnomalyDetector.predict() → `anomaly_score` | [0, 1] | Normalized reconstruction-error score from Phase 4 (linear stretch of raw MSE over benign-train 1st/99th percentiles). Carries no absolute meaning. |
 
-Where available, percentile_score (empirical CDF) was considered as an alternative, but nomaly_score was used directly as specified. No arbitrary re-normalization beyond what Phase 4 already exposes.
+Where available, percentile_score (empirical CDF) was considered as an alternative, but `anomaly_score` was used directly as specified. No arbitrary re-normalization beyond what Phase 4 already exposes.
 
 ---
 
@@ -127,12 +127,12 @@ The engine is designed for explainability, not threshold optimization for detect
 ## 10. Explainability
 
 Each result includes:
-- known_threat_probability (validated)
-- nomaly_score (validated)
-- isk_score (0–100)
-- isk_level (LOW/MEDIUM/HIGH)
-- isk_factors (list of short factor strings)
-- explanation (string identifying main contributor: known-threat evidence, anomaly evidence, or both)
+- `known_threat_probability` (validated)
+- `anomaly_score` (validated)
+- `risk_score` (0–100)
+- `risk_level` (LOW/MEDIUM/HIGH)
+- `risk_factors` (list of short factor strings)
+- `explanation` (string identifying main contributor: known-threat evidence, anomaly evidence, or both)
 
 Example (from tests/runtime behavior):
 `json

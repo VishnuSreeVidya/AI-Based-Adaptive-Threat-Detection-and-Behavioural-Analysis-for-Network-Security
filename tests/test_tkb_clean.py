@@ -170,3 +170,120 @@ def test_audit_required():
 def test_original_csv_unchanged():
     from pathlib import Path
     assert Path('IoT_Intrusion.csv').exists()
+
+
+def test_candidate_from_dict_round_trip():
+    c = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1'})
+    c.risk_scores = {'refined_risk_score': 55.0}
+    c.behaviour_scores = {'behaviour_deviation_score': 12.0}
+    c.monitoring_window = 'w1'
+    d = c.to_dict()
+    restored = ThreatCandidate.from_dict(d)
+    assert restored.candidate_id == c.candidate_id
+    assert restored.status == c.status
+    assert restored.monitoring_window == 'w1'
+    assert restored.risk_scores['refined_risk_score'] == 55.0
+    assert restored.evidence['window_id'] == 'w1'
+
+
+def test_load_restores_candidates_and_verified(tmp_path):
+    path = tmp_path / 'tkb.json'
+    kb = ThreatKnowledgeBase(path=path)
+    c = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1'})
+    c.risk_scores = {'refined_risk_score': 42.0}
+    c.max_risk = 42.0
+    kb.add_candidate(c)
+    v = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w2'})
+    ve = VerificationEngine()
+    ve.verify(v)
+    kb.add_verified(v)
+    kb.save()
+
+    kb2 = ThreatKnowledgeBase(path=path)
+    assert len(kb2.verified) == 1
+    assert c.candidate_id in kb2.candidates
+    restored = kb2.candidates[c.candidate_id]
+    assert restored.status == VerificationState.ANOMALY
+    assert restored.risk_scores.get('refined_risk_score') == 42.0
+    assert restored.evidence.get('window_id') == 'w1'
+
+
+def test_load_skips_malformed_candidates_with_warning(tmp_path):
+    path = tmp_path / 'tkb.json'
+    path.write_text(
+        '{"version":"1.0","verified":[],"candidates":{"good":{"candidate_id":"good","source":"s","timestamp":1,'
+        '"status":"ANOMALY","evidence":{},"risk_scores":{},"behaviour_scores":{},"features":{},'
+        '"observation_count":1,"first_seen":1,"last_seen":1,"max_risk":0,"avg_risk":0},'
+        '"bad":"not-a-dict","bad2":{"source":"missing-id"}}}',
+        encoding='utf-8',
+    )
+    kb = ThreatKnowledgeBase(path=path)
+    assert 'good' in kb.candidates
+    assert len(kb.candidates) == 1
+
+
+def test_duplicate_observation_updates_counts_risk_and_evidence(tmp_path):
+    kb = ThreatKnowledgeBase(path=tmp_path / 'tkb.json')
+    c1 = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1'})
+    c1.candidate_id = 'dup-1'
+    c1.max_risk = 30.0
+    c1.avg_risk = 30.0
+    c1.risk_scores = {'refined_risk_score': 30.0}
+    kb.add_candidate(c1)
+
+    c2 = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1', 'detection_status': 'SUSPICIOUS'})
+    c2.candidate_id = 'dup-1'
+    c2.max_risk = 70.0
+    c2.risk_scores = {'refined_risk_score': 70.0}
+    merged = kb.add_candidate(c2)
+
+    assert len(kb.candidates) == 1
+    assert merged.observation_count == 2
+    assert merged.max_risk == 70.0
+    assert merged.last_seen is not None
+    assert merged.evidence.get('window_id') == 'w1'
+    assert merged.evidence.get('detection_status') == 'SUSPICIOUS'
+    assert merged.risk_scores.get('refined_risk_score') == 70.0
+
+
+def test_duplicate_observation_does_not_overwrite_human_reviewed_status(tmp_path):
+    kb = ThreatKnowledgeBase(path=tmp_path / 'tkb.json')
+    reviewed = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1'})
+    reviewed.candidate_id = 'human-1'
+    reviewed.status = VerificationState.UNDER_REVIEW
+    kb.add_candidate(reviewed)
+
+    incoming = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1', 'extra': True})
+    incoming.candidate_id = 'human-1'
+    incoming.status = VerificationState.ANOMALY
+    incoming.max_risk = 99.0
+    incoming.risk_scores = {'refined_risk_score': 99.0}
+
+    merged = kb.add_candidate(incoming)
+    assert merged.status == VerificationState.UNDER_REVIEW
+    assert merged.observation_count == 2
+    assert merged.max_risk == 99.0
+    assert merged.evidence.get('extra') is True
+
+    # Also protect terminal human decisions.
+    for status in [VerificationState.VERIFIED_THREAT, VerificationState.REJECTED, VerificationState.BENIGN]:
+        c = ThreatCandidate.new('monitoring_window')
+        c.candidate_id = f's-{status.value}'
+        c.status = status
+        kb.add_candidate(c)
+        again = ThreatCandidate.new('monitoring_window')
+        again.candidate_id = c.candidate_id
+        again.status = VerificationState.ANOMALY
+        out = kb.add_candidate(again)
+        assert out.status == status
+
+def test_add_verified_duplicate_is_noop(tmp_path):
+    kb = ThreatKnowledgeBase(path=tmp_path / 'tkb.json')
+    c = ThreatCandidate.new('monitoring_window', evidence={'window_id': 'w1'})
+    v = VerificationEngine()
+    v.verify(c)
+    kb.add_verified(c)
+    kb.add_verified(c)  # duplicate insert should be ignored
+    assert len(kb.verified) == 1
+    assert kb.verified[0]['candidate_id'] == c.candidate_id
+    assert kb.verified[0]['status'] == VerificationState.VERIFIED_THREAT.value

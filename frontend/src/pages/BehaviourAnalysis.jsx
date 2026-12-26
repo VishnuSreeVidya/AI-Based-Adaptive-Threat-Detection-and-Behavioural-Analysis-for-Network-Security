@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+﻿import React, { useState } from 'react'
 import { PageHead } from '../components/common/PageHead'
 import { Card } from '../components/common/Card'
 import { RiskBadge } from '../components/common/RiskBadge'
@@ -18,21 +18,19 @@ export function BehaviourAnalysis() {
     { lazy: !run ? true : false }
   )
 
-  // Re-run when a new scenario is selected (+ run).
   const selected = SCENARIOS.find((s) => s.id === scenario)
 
   return (
     <div>
       <PageHead
         title="Behaviour Analysis"
-        desc="Observed behaviour against the Phase 7 behaviour baseline. Deviation scores and per-feature evidence are returned by the backend — no values are invented here."
+        desc="Compare observed behaviour against a normal baseline. Select a scenario to see how much behaviour deviates and which signals changed."
       />
 
       <div className="grid grid--2">
-        <Card title="Scenario" sub="POST /api/v1/behaviour/analyze">
-          <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 12.5, marginBottom: 12 }}>
-            Choose a controlled Phase 6 scenario. The backend generates the evidence inside the sandbox and
-            compares it to the behavioural baseline.
+        <Card title="Scenario" sub="Choose a controlled behaviour scenario">
+          <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.7, marginBottom: 14 }}>
+            Select a scenario to analyze. The backend runs the controlled scenario and compares the observed behaviour with the baseline.
           </p>
           <div className="chips">
             {SCENARIOS.map((s) => (
@@ -46,16 +44,23 @@ export function BehaviourAnalysis() {
               </button>
             ))}
           </div>
-          <div style={{ marginTop: 12, fontSize: 12.5, color: 'var(--text-muted)' }}>
-            <strong>{selected ? selected.label : scenario}</strong> — {selected ? selected.description : 'Controlled scenario'}.
+          <div className="notice notice--info" style={{ marginTop: 14 }}>
+            <div>
+              <strong>{selected ? selected.label : scenario}</strong>
+              <div style={{ marginTop: 4 }}>{selected ? selected.description : 'Controlled scenario'}.</div>
+            </div>
           </div>
         </Card>
 
-        <Card title="Deviation Result" sub="behaviour score · category · features">
-          {result.loading && !result.data ? <LoadingState label="Analysing behaviour…" skeleton /> : null}
+        <Card title="Deviation Result" sub="Behaviour score and category">
+          {result.loading && !result.data ? <LoadingState label="Analysing behaviour..." skeleton /> : null}
           {result.error && !result.data ? <ErrorState error={result.error} onRetry={result.retry} /> : null}
           {result.data ? (
             <div>
+              <div className="kv">
+                <span className="kv__key">Selected scenario</span>
+                <span className="kv__value">{selected ? selected.label : scenario}</span>
+              </div>
               <div className="kv">
                 <span className="kv__key">Behaviour deviation score</span>
                 <span className="kv__value">{formatScore(result.data.behaviour_deviation_score)} / 100</span>
@@ -64,19 +69,20 @@ export function BehaviourAnalysis() {
                 <span className="kv__key">Deviation category</span>
                 <span className="kv__value"><RiskBadge value={result.data.category}>{result.data.category}</RiskBadge></span>
               </div>
-              <div className="notice notice--info" style={{ marginTop: 8 }}>
-                An emphasis bar below is drawn from the max feature in this response only; it preserves the
-                relative shape of the behaviour evidence, never scales the deviation score itself.
+              <div className="notice notice--info" style={{ marginTop: 14 }}>
+                <span>
+                  A higher deviation score means the observed behaviour differs more from the normal baseline. Review the feature breakdown below to understand what changed.
+                </span>
               </div>
             </div>
           ) : (
-            <EmptyState title="No analysis available" hint="Select a scenario and it will be analysed automatically." />
+            !result.loading && !result.error ? <EmptyState title="No analysis available" hint="Select a scenario and it will be analysed automatically." /> : null
           )}
         </Card>
       </div>
 
-      <div style={{ marginTop: 14 }}>
-        <Card title="Per-Feature Deviations" sub={`features returned in the ${result.data ? 'latest' : ''} backend response`}>
+      <div className="section-spacer">
+        <Card title="Per-Feature Deviations" sub="Observed feature values from the selected scenario">
           {result.data && result.data.deviations ? (
             <DeviationBars deviations={result.data.deviations} />
           ) : (

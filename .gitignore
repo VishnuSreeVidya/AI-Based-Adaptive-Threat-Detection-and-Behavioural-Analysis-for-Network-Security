@@ -43,6 +43,7 @@ htmlcov/
 .tox/
 
 # Data
+backups/
 data/raw/*
 data/processed/*
 data/features/*

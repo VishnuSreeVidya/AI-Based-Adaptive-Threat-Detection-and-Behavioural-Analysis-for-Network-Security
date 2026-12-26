@@ -16,6 +16,7 @@ __all__ = [
     "FeatureContract",
     "AdaptedFeatures",
     "adapt_window",
+    "transform_feature_dict",
 ]
 
 CONTRACT_METADATA_PATH = Path("data/processed/preprocessing_metadata.json")
@@ -419,3 +420,66 @@ def adapt_window(features: Dict[str, Any], events: List[Dict[str, Any]]) -> Adap
 
     model = {n: float(v) for n, v in zip(names, arr)}
     return AdaptedFeatures(raw=raw, model=model, feature_names=names, availability=availability)
+
+
+def transform_feature_dict(features: Dict[str, Any]) -> AdaptedFeatures:
+    """Transform a RAW dataset-space feature mapping into the model-space vector.
+
+    The deployed Phase 3/4 models consume the *scaled* Phase 2 feature contract,
+    so an already-scaled vector must never be passed here (it would be scaled a
+    second time). This is the single transform used by
+    ``POST /api/v1/detection/analyze``; the monitoring path instead derives raw
+    features from controlled telemetry in :func:`adapt_window` and shares the
+    same contract + scaler.
+
+    Input contract (explicit):
+    * values are RAW dataset-space units (e.g. ``IAT`` in nanoseconds,
+      ``Protocol Type`` as the IANA code), in any order;
+    * features that are absent or non-finite are imputed with the contract's
+      fitted defaults (``controlled_defaults``) and reported as missing;
+    * the result is the 41-value vector in the contract's feature order,
+      transformed exactly once by the Phase 2 ``StandardScaler``.
+    """
+    contract = load_contract()
+    src = dict(features or {})
+    raw: Dict[str, float] = {}
+    imputed: List[str] = []
+    for name in contract.feature_names:
+        if name in src:
+            try:
+                value = float(src[name])
+            except (TypeError, ValueError):
+                value = math.nan
+            if not math.isfinite(value):
+                value = float(contract.controlled_defaults[name])
+                imputed.append(name)
+        else:
+            value = float(contract.controlled_defaults[name])
+            imputed.append(name)
+        raw[name] = value
+
+    frame = pd.DataFrame(
+        [[raw[n] for n in contract.feature_names]],
+        columns=list(contract.feature_names),
+        dtype=np.float64,
+    )
+    scaled = contract.scaler.transform(frame)
+    arr = np.asarray(scaled, dtype=float).reshape(-1)
+    if arr.size != EXPECTED_FEATURE_COUNT:
+        raise FeatureAdapterError("scaler returned wrong feature count")
+    if not np.all(np.isfinite(arr)):
+        raise FeatureAdapterError("scaler produced non-finite values")
+
+    model = {n: float(v) for n, v in zip(contract.feature_names, arr)}
+    availability = {
+        "total": len(contract.feature_names),
+        "missing_count": len(imputed),
+        "imputed_features": sorted(imputed),
+        "default_policy": contract.default_policy,
+    }
+    return AdaptedFeatures(
+        raw=raw,
+        model=model,
+        feature_names=list(contract.feature_names),
+        availability=availability,
+    )

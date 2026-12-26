@@ -297,6 +297,23 @@ def test_analyze_window_returns_shared_pipeline_fields():
 
 
 @requires_full
+def test_analyze_window_publishes_compact_anomaly_explanation():
+    from backend.app.services.window_analysis_service import analyze_window
+
+    result = analyze_window(normal_payload())
+    exp = result["anomaly_explanation"]
+    assert exp["feature_space"] == "model_scaled"
+    assert "not proof of attack" in exp["disclaimer"].lower()
+    contributors = exp["top_contributors"]
+    assert 0 < len(contributors) <= 5
+    for c in contributors:
+        for key in ("feature", "input_value", "reconstructed_value", "squared_error", "contribution"):
+            assert key in c, key
+    for a, b in zip(contributors, contributors[1:]):
+        assert a["squared_error"] >= b["squared_error"]
+
+
+@requires_full
 def test_analyze_window_scores_controlled_behaviour_without_touching_baseline():
     import hashlib
 

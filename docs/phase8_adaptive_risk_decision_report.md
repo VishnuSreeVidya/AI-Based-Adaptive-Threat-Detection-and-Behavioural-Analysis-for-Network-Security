@@ -40,10 +40,12 @@ Phase 7 produces behaviour_deviation_score (0–100) from baseline comparison.
 
 ## 5. Refinement formula
 
-ehaviour_factor = behaviour_deviation_score / 100
-ehavioural_adjustment = behaviour_factor * MAX_BEHAVIOURAL_ADJUSTMENT
-efined_risk = initial_risk_score + behavioural_adjustment
-efined_risk = clamp(refined_risk, 0, 100)
+```text
+behaviour_factor = behaviour_deviation_score / 100
+behavioural_adjustment = behaviour_factor * MAX_BEHAVIOURAL_ADJUSTMENT
+refined_risk = initial_risk_score + behavioural_adjustment
+refined_risk = clamp(refined_risk, 0, 100)
+```
 
 ---
 

@@ -62,6 +62,7 @@ export async function request(path, { method = 'GET', body, timeoutMs = DEFAULT_
 }
 
 export const api = {
+  root: () => request('/'),
   health: () => request('/health'),
 
   detect: (features = {}) =>
@@ -72,6 +73,10 @@ export const api = {
   behaviour: (payload) =>
     request('/api/v1/behaviour/sandbox', { method: 'POST', body: payload }),
 
+  // Stage 4: controlled sandbox verification linked to a window or TKB candidate.
+  verifySandbox: (payload) =>
+    request('/api/v1/sandbox/verify', { method: 'POST', body: payload }),
+
   monitoring: {
     status: () => request('/api/v1/monitoring/status'),
     start: () => request('/api/v1/monitoring/start', { method: 'POST' }),
@@ -80,8 +85,56 @@ export const api = {
     stop: () => request('/api/v1/monitoring/stop', { method: 'POST' }),
     process: (scenario = 'NORMAL') =>
       request('/api/v1/monitoring/process', { method: 'POST', body: { scenario } }),
+    source: (payload) =>
+      request('/api/v1/monitoring/source', { method: 'POST', body: payload }),
     events: () => request('/api/v1/monitoring/events'),
+    // ACTIVE MONITORING vs SECURITY / MONITORING HISTORY split.
+    active: () => request('/api/v1/monitoring/active'),
+    history: () => request('/api/v1/monitoring/history'),
+    // Read-only chronological merge of monitoring windows + behaviour alerts.
+    timeline: (limit = 200) =>
+      request(`/api/v1/monitoring/timeline?limit=${encodeURIComponent(limit)}`),
+    // Behaviour Analysis Report + user decisions (ALLOW | VERIFY | BLOCK).
+    review: (windowId) =>
+      request(`/api/v1/monitoring/review/${encodeURIComponent(windowId)}`),
+    action: (windowId, action) =>
+      request('/api/v1/monitoring/action', { method: 'POST', body: { window_id: windowId, action } }),
+    verify: (windowId) =>
+      request('/api/v1/monitoring/verify', { method: 'POST', body: { window_id: windowId, action: 'VERIFY' } }),
+    // CORE IDEA 2: tracked activities + post-ALLOW behaviour-change alerts.
+    activities: () => request('/api/v1/monitoring/activities'),
+    activity: (activityId) =>
+      request(`/api/v1/monitoring/activities/${encodeURIComponent(activityId)}`),
+    alerts: () => request('/api/v1/monitoring/alerts'),
+    alert: (alertId) =>
+      request(`/api/v1/monitoring/alerts/${encodeURIComponent(alertId)}`),
+    acknowledgeAlert: (alertId, payload = {}) =>
+      request(`/api/v1/monitoring/alerts/${encodeURIComponent(alertId)}/acknowledge`, {
+        method: 'POST',
+        body: payload,
+      }),
+    resolveAlert: (alertId, payload = {}) =>
+      request(`/api/v1/monitoring/alerts/${encodeURIComponent(alertId)}/resolve`, {
+        method: 'POST',
+        body: payload,
+      }),
+    reopenAlert: (alertId, payload = {}) =>
+      request(`/api/v1/monitoring/alerts/${encodeURIComponent(alertId)}/reopen`, {
+        method: 'POST',
+        body: payload,
+      }),
   },
 
   threats: () => request('/api/v1/threats'),
+  reviewThreat: (candidateId, payload) =>
+    request(`/api/v1/threats/${encodeURIComponent(candidateId)}/review`, {
+      method: 'POST',
+      body: payload,
+    }),
+  learning: () => request('/api/v1/threats/learning'),
+  approveThreatForLearning: (candidateId, payload) =>
+    request(`/api/v1/threats/${encodeURIComponent(candidateId)}/approve-for-learning`, {
+      method: 'POST',
+      body: payload,
+    }),
 }

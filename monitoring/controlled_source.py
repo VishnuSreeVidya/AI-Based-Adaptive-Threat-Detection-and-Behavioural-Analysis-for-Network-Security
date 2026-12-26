@@ -172,15 +172,21 @@ class ControlledTelemetrySource(MonitoringSource):
 
     The same scenario re-yields the same events on every window so that a
     given scenario is reproducible across runs, processes and tests.
+
+    ``activity_id`` optionally correlates several windows that describe the
+    SAME controlled activity (Core Idea 2: detect suspicious behaviour after
+    allowing activity). It is a plain identifier carried from the controlled
+    source to the analysis pipeline; it does not change the telemetry itself.
     """
 
-    def __init__(self, scenario: str = "NORMAL"):
+    def __init__(self, scenario: str = "NORMAL", activity_id: str | None = None):
         name = str(scenario).upper()
         if name not in _BUILDERS:
             raise ValueError(
                 f"unknown controlled scenario {scenario!r}; expected one of {', '.join(SCENARIOS)}"
             )
         self.scenario = name
+        self.activity_id = str(activity_id) if activity_id is not None else None
         self.events: List[TelemetryEvent] = list(_BUILDERS[name]())
 
     def iter_events(self) -> Iterator[TelemetryEvent]:

@@ -1,4 +1,4 @@
-import React from 'react'
+﻿import React from 'react'
 import { Badge } from './Badge'
 import { zoneForScore } from '../../utils/format'
 
@@ -19,3 +19,4 @@ export function RiskBadge({ value, children }) {
 }
 
 export default RiskBadge
+

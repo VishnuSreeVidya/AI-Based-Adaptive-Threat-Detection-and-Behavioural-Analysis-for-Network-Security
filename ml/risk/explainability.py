@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-__all__ = ["build_reasons", "build_trace"]
+__all__ = ["build_reasons", "build_trace", "build_override_reason"]
 
 
 def build_reasons(
@@ -47,3 +47,31 @@ def build_trace(data: Dict[str, Any]) -> Dict[str, Any]:
         "decision": data.get("decision"),
         "reasons": data.get("reasons", []),
     }
+
+
+def build_override_reason(
+    malicious_probability: float,
+    anomaly_score: float,
+    refined_risk_score: float,
+    high_thresh: float,
+) -> Optional[str]:
+    """Deterministic rationale for the high-confidence HIGH/BLOCK override.
+
+    Mirrors the override condition in ``AdaptiveRiskDecision.decide``: the
+    override fires when ``malicious_probability > 0.9``, ``anomaly_score > 0.9``
+    or the refined risk score already reaches ``high_thresh``. Only the
+    sub-conditions that actually fired are listed, so the explanation always
+    matches the trigger. Returns ``None`` when no override condition is met.
+    """
+    triggers: List[str] = []
+    if malicious_probability > 0.9:
+        triggers.append(f"malicious probability {malicious_probability:.3f} > 0.9")
+    if anomaly_score > 0.9:
+        triggers.append(f"anomaly score {anomaly_score:.3f} > 0.9")
+    if refined_risk_score >= high_thresh:
+        triggers.append(
+            f"refined risk score {refined_risk_score:.1f} >= {high_thresh:.1f}"
+        )
+    if not triggers:
+        return None
+    return "high-confidence override to HIGH risk: " + "; ".join(triggers)

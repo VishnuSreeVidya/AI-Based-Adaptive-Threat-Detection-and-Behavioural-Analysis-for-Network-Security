@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react'
+﻿import React, { useCallback, useState } from 'react'
 import { api } from '../../services/api'
 import { useApiRequest } from '../../hooks/useApiRequest'
 import { RiskGauge } from '../common/RiskGauge'
@@ -27,8 +27,8 @@ export function RiskEvaluation({ defaults = {} }) {
   }
 
   return (
-    <div className="grid grid--2">
-      <div>
+    <div className="grid grid--2 risk-evaluation">
+      <div className="risk-evaluation__form">
         <div className="field">
           <label className="field__label" htmlFor="risk-initial">Initial Risk Score (0–100)</label>
           <input id="risk-initial" className="input" type="number" step="1" min="0" max="100"
@@ -60,9 +60,9 @@ export function RiskEvaluation({ defaults = {} }) {
         ) : null}
       </div>
 
-      <div>
+      <div className="risk-evaluation__result">
         {result.data ? (
-          <div className="grid grid--2" style={{ gap: 18 }}>
+          <div className="risk-evaluation__output">
             <RiskGauge value={result.data.refined_risk_score} />
             <RiskFlow model={result.data} />
           </div>
@@ -80,3 +80,4 @@ export function RiskEvaluation({ defaults = {} }) {
 }
 
 export default RiskEvaluation
+

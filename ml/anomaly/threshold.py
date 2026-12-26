@@ -21,6 +21,47 @@ import torch
 from ml.anomaly.model import per_sample_mse
 
 
+def reconstruct_components(
+    model: torch.nn.Module,
+    x: torch.Tensor,
+    edge_index: torch.Tensor,
+    batch_size: Optional[int] = None,
+    node_slice: Optional[slice] = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Return ``(reconstruction_error, latent, reconstructed)`` for selected nodes.
+
+    Runs one forward pass under ``no_grad`` in eval mode. ``reconstructed``
+    contains the decoded feature rows for the same nodes as the errors, so
+    callers can attribute the error to individual features without a second
+    forward pass. ``node_slice`` restricts returned rows to the query nodes.
+    """
+    model.eval()
+    with torch.no_grad():
+        if batch_size is None:
+            reconstructed, latent = model(x, edge_index)
+            errors = per_sample_mse(x, reconstructed).cpu().numpy()
+            latent = latent.cpu().numpy()
+            rec_np = reconstructed.cpu().numpy()
+        else:
+            errors = np.empty(x.shape[0], dtype=np.float64)
+            latents = []
+            recs = []
+            for start in range(0, x.shape[0], batch_size):
+                xb = x[start : start + batch_size]
+                rec_b, lat_b = model(xb, None)
+                errors[start : start + batch_size] = per_sample_mse(xb, rec_b).cpu().numpy()
+                latents.append(lat_b.cpu().numpy())
+                recs.append(rec_b.cpu().numpy())
+            latent = np.vstack(latents)
+            rec_np = np.vstack(recs)
+
+    if node_slice is not None:
+        errors = errors[node_slice]
+        latent = latent[node_slice]
+        rec_np = rec_np[node_slice]
+    return errors, latent, rec_np
+
+
 def reconstruct_and_score(
     model: torch.nn.Module,
     x: torch.Tensor,
@@ -40,25 +81,9 @@ def reconstruct_and_score(
     memory. Graph models require the full edge index, so they are always scored
     whole-graph.
     """
-    model.eval()
-    with torch.no_grad():
-        if batch_size is None:
-            reconstructed, latent = model(x, edge_index)
-            errors = per_sample_mse(x, reconstructed).cpu().numpy()
-            latent = latent.cpu().numpy()
-        else:
-            errors = np.empty(x.shape[0], dtype=np.float64)
-            latents = []
-            for start in range(0, x.shape[0], batch_size):
-                xb = x[start : start + batch_size]
-                rec_b, lat_b = model(xb, None)
-                errors[start : start + batch_size] = per_sample_mse(xb, rec_b).cpu().numpy()
-                latents.append(lat_b.cpu().numpy())
-            latent = np.vstack(latents)
-
-    if node_slice is not None:
-        errors = errors[node_slice]
-        latent = latent[node_slice]
+    errors, latent, _ = reconstruct_components(
+        model, x, edge_index, batch_size=batch_size, node_slice=node_slice
+    )
     return errors, latent
 
 

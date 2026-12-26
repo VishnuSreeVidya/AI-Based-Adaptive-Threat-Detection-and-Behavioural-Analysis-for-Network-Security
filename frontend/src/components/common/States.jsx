@@ -1,4 +1,4 @@
-import React from 'react'
+﻿import React from 'react'
 import { cn } from '../../utils/format'
 
 export function Spinner({ label = 'Loading…', className = '' }) {
@@ -53,3 +53,4 @@ export function ErrorState({ error, onRetry, message }) {
 }
 
 export default Spinner
+

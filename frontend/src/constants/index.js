@@ -2,9 +2,9 @@
 
 // Risk thresholds mirror the Phase 8/9 backend (RefinementConfig defaults).
 export const RISK_ZONES = [
-  { min: 0, max: 30, label: 'LOW', className: 'risk-low', dotClass: 'dot-low' },
-  { min: 30, max: 70, label: 'MEDIUM', className: 'risk-medium', dotClass: 'dot-medium' },
-  { min: 70, max: 100, label: 'HIGH', className: 'risk-high', dotClass: 'dot-high' },
+  { min: 0, max: 30, rangeLabel: '0-29', label: 'LOW', className: 'risk-low', dotClass: 'dot-low' },
+  { min: 30, max: 70, rangeLabel: '30-69', label: 'MEDIUM', className: 'risk-medium', dotClass: 'dot-medium' },
+  { min: 70, max: 100, rangeLabel: '70-100', label: 'HIGH', className: 'risk-high', dotClass: 'dot-high' },
 ]
 
 export const MONITORING_STATES = {

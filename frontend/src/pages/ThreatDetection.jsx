@@ -1,11 +1,10 @@
-import React, { useState } from 'react'
+﻿import React, { useState } from 'react'
 import { PageHead } from '../components/common/PageHead'
 import { Card } from '../components/common/Card'
 import { Badge } from '../components/common/Badge'
 import { RiskBadge } from '../components/common/RiskBadge'
-import { RiskFlow } from '../components/common/RiskFlow'
-import { RiskGauge } from '../components/common/RiskGauge'
 import { ErrorState } from '../components/common/States'
+import { RiskEvaluation } from '../components/risk/RiskEvaluation'
 import { useApiRequest } from '../hooks/useApiRequest'
 import { api } from '../services/api'
 import { formatScore } from '../utils/format'
@@ -31,21 +30,16 @@ function parseFeatures(text) {
   }
 }
 
+function fmtRaw(value, digits = 4) {
+  const n = Number(value)
+  return Number.isFinite(n) ? n.toFixed(digits) : '—'
+}
+
 export function ThreatDetection() {
   const [featuresText, setFeaturesText] = useState(JSON.stringify(EXAMPLE_FEATURES, null, 2))
   const [featuresError, setFeaturesError] = useState(null)
 
   const detect = useApiRequest((features = {}) => api.detect(features), { lazy: true })
-  const risk = useApiRequest(
-    () =>
-      api.risk({
-        initial_risk_score: detect.data?.initial_risk_score ?? 10,
-        malicious_probability: detect.data?.malicious_probability ?? 0.1,
-        anomaly_score: detect.data?.anomaly_score ?? 0.1,
-        behaviour_deviation_score: 5.0,
-      }),
-    { lazy: true }
-  )
 
   const runDetection = () => {
     setFeaturesError(null)
@@ -65,26 +59,32 @@ export function ThreatDetection() {
     <div>
       <PageHead
         title="Threat Detection"
-        desc="Known-attack classification and unknown/anomaly detection over the provided feature vector (Phase 3 + Phase 4 models exposed by the Phase 11 API)."
+        desc="Analyze a network traffic feature set to classify known malicious patterns and identify unusual behaviour. Results are based on the real backend detection models."
       />
 
       <div className="grid grid--2">
-        <Card title="Analysis Input" sub="POST /api/v1/detection/analyze">
-          <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 12.5 }}>
-            Provide a feature vector as a JSON object using the dataset's 41 feature names (an example subset is
-            pre-filled). Features you omit are scored as 0.0 and reported back as a missing-feature count — the
-            response is a real Phase 3/Phase 4 model prediction, not a placeholder. Only numeric feature values are
-            accepted by the backend — no files, commands or executables are ever processed by this dashboard.
+        <Card title="Analysis Input" sub="Provide traffic features for detection">
+          <p style={{ marginTop: 0, color: 'var(--text-muted)', fontSize: 13, lineHeight: 1.7, marginBottom: 14 }}>
+            Enter a JSON object with traffic feature values. The system uses the Random Forest model to classify traffic as
+            <strong> Benign</strong> or <strong>Malicious</strong>, and the GCAE model to measure unusual behaviour through anomaly scoring.
           </p>
           <div className="field">
-            <label className="field__label" htmlFor="features-json">Features (JSON object)</label>
+            <label className="field__label" htmlFor="features-json">Traffic features (JSON object)</label>
             <textarea id="features-json" className="textarea mono" value={featuresText}
               onChange={(e) => setFeaturesText(e.target.value)} spellCheck="false" />
           </div>
-          {featuresError ? <p role="alert" style={{ color: 'var(--high)', fontSize: 12.5 }}>{featuresError}</p> : null}
-          <button type="button" className="btn btn--primary" disabled={detect.loading} onClick={runDetection}>
-            {detect.loading ? 'Detecting…' : 'Run Detection'}
-          </button>
+          {featuresError ? <p role="alert" style={{ color: 'var(--high)', fontSize: 12.5, marginTop: 0 }}>{featuresError}</p> : null}
+          <div className="inline-meta">
+            <button type="button" className="btn btn--primary" disabled={detect.loading} onClick={runDetection}>
+              {detect.loading ? 'Detecting...' : 'Run Detection'}
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={() => { setFeaturesText(JSON.stringify(EXAMPLE_FEATURES, null, 2)); setFeaturesError(null) }}>
+              Load example
+            </button>
+          </div>
+          <div className="notice notice--info" style={{ marginTop: 14 }}>
+            <span>Only numeric feature values are accepted. This page does not upload files, run commands, or execute code.</span>
+          </div>
           {detect.error ? (
             <div style={{ marginTop: 12 }}>
               <ErrorState error={detect.error} onRetry={runDetection} />
@@ -92,79 +92,100 @@ export function ThreatDetection() {
           ) : null}
         </Card>
 
-        <Card title="Detection Result" sub="classification · anomaly · risk">
+        <Card title="Detection Result" sub="Classification and anomaly analysis">
           {!detect.loading && !detect.data ? (
             <div className="center-state">
               <div className="center-state__title">No analysis available</div>
-              <div className="center-state__hint">Run a detection with the feature vector on the left.</div>
+              <div className="center-state__hint">Run a detection to see classification, anomaly, and risk results.</div>
             </div>
           ) : null}
           {detect.loading ? (
-            <div className="center-state"><div className="spinner" /><div className="center-state__title">Detecting…</div></div>
+            <div className="center-state"><div className="spinner" /><div className="center-state__title">Detecting...</div><div className="center-state__hint">Analyzing the provided traffic features.</div></div>
           ) : null}
           {d ? (
             <div>
+              <div className="notice notice--info" style={{ marginBottom: 14 }}>
+                <div>
+                  <strong>Result summary:</strong> The traffic was classified as <strong>{d.classification}</strong>.
+                  {typeof d.is_anomalous === 'boolean' ? (d.is_anomalous ? ' The anomaly check also flagged unusual behaviour.' : ' The anomaly check did not flag unusual behaviour.') : ''}
+                </div>
+              </div>
               <div className="kv"><span className="kv__key">Classification</span><span className="kv__value"><RiskBadge value={d.classification}>{d.classification}</RiskBadge></span></div>
               <div className="kv"><span className="kv__key">Malicious probability</span><span className="kv__value">{formatScore(d.malicious_probability * 100)}%</span></div>
+              <div className="kv"><span className="kv__key">Benign probability</span><span className="kv__value">{typeof d.benign_probability === 'number' ? `${formatScore(d.benign_probability * 100)}%` : '—'}</span></div>
+              <div className="kv"><span className="kv__key">Classifier confidence</span><span className="kv__value">{typeof d.confidence === 'number' ? `${formatScore(d.confidence * 100)}%` : '—'}</span></div>
               <div className="kv"><span className="kv__key">Anomaly score</span><span className="kv__value">{formatScore(d.anomaly_score * 100)}%</span></div>
+              <div className="kv"><span className="kv__key">Anomaly flag (reconstruction error &gt; threshold)</span><span className="kv__value">{typeof d.is_anomalous === 'boolean' ? <Badge tone={d.is_anomalous ? 'high' : 'low'}>{d.is_anomalous ? 'Anomalous' : 'Normal'}</Badge> : '—'}</span></div>
+              <div className="kv"><span className="kv__key">Reconstruction error</span><span className="kv__value">{typeof d.reconstruction_error === 'number' ? fmtRaw(d.reconstruction_error) : '—'}</span></div>
+              <div className="kv"><span className="kv__key">Anomaly score threshold</span><span className="kv__value">{typeof d.anomaly_score_threshold === 'number' ? fmtRaw(d.anomaly_score_threshold) : '—'}</span></div>
               <div className="kv"><span className="kv__key">Initial risk score</span><span className="kv__value">{formatScore(d.initial_risk_score)}</span></div>
               <div className="kv"><span className="kv__key">Initial risk category</span><span className="kv__value"><RiskBadge value={d.initial_risk_category}>{d.initial_risk_category}</RiskBadge></span></div>
               {typeof d.missing_feature_count === 'number' && d.missing_feature_count > 0 ? (
                 <div className="kv"><span className="kv__key">Features defaulted to 0.0</span><span className="kv__value">{d.missing_feature_count}</span></div>
+              ) : null}
+              {d.anomaly_explanation && Array.isArray(d.anomaly_explanation.top_contributors) && d.anomaly_explanation.top_contributors.length > 0 ? (
+                <div style={{ marginTop: 16 }}>
+                  <div className="report__sub-title">Why the GCAE reconstruction error occurred</div>
+                  <div className="report__hint" style={{ marginBottom: 8 }}>
+                    Values are in model-scaled feature space (StandardScaler units). Contribution share = feature squared error / total squared error.
+                  </div>
+                  <div className="table-wrap">
+                    <table className="table report__table">
+                      <thead>
+                        <tr>
+                          <th>Feature (model-scaled)</th>
+                          <th>Input</th>
+                          <th>Reconstructed</th>
+                          <th>Squared error</th>
+                          <th>Share</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {d.anomaly_explanation.top_contributors.map((row) => (
+                          <tr key={row.feature}>
+                            <td className="mono">{row.feature}</td>
+                            <td className="mono">{fmtRaw(row.input_value)}</td>
+                            <td className="mono">{fmtRaw(row.reconstructed_value)}</td>
+                            <td className="mono">{fmtRaw(row.squared_error)}</td>
+                            <td className="mono">{formatScore(Number(row.contribution) * 100)}%</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="notice notice--warn" style={{ marginTop: 10 }}>
+                    <span>{d.anomaly_explanation.disclaimer || 'Anomaly is not proof of attack; feature contributions explain reconstruction error only.'}</span>
+                  </div>
+                </div>
               ) : null}
             </div>
           ) : null}
         </Card>
       </div>
 
-      <div style={{ marginTop: 14 }}>
+      <div className="section-spacer">
         <div className="notice notice--warn">
-          <Badge tone="high" dot={false}>KNOWN vs UNKNOWN</Badge>
+          <Badge tone="info" dot={false}>How to read this</Badge>
           <span>
-            A <strong>KNOWN ATTACK</strong> is reported by the classification result, while an{' '}
-            <strong>UNKNOWN PATTERN</strong> is reported by the anomaly score. An anomaly is a{' '}
-            <strong>threat candidate</strong>, not a confirmed attack — verification happens in the
-            Threat Knowledge Base lifecycle (Phase 10) and is never asserted by this page alone.
+            <strong>Random Forest</strong> classifies traffic as <strong>BENIGN</strong> or <strong>MALICIOUS</strong> based on learned known patterns.
+            <strong> GCAE</strong> detects unusual behaviour by comparing traffic to normal patterns. A high anomaly score means the activity is unusual; it does not, by itself, confirm malicious activity or a verified threat.
           </span>
         </div>
       </div>
 
-      <div style={{ marginTop: 14 }}>
-        <Card title="Adaptive Risk Refinement" sub="POST /api/v1/risk/evaluate · seeded from the detection result">
-          <div className="grid grid--3">
-            <div>
-              <div className="kv"><span className="kv__key">Initial risk (from detection)</span><span className="kv__value">{d ? formatScore(d.initial_risk_score) : '—'}</span></div>
-              <div className="kv"><span className="kv__key">Malicious probability</span><span className="kv__value">{d ? formatScore(d.malicious_probability * 100) + '%' : '—'}</span></div>
-              <div className="kv"><span className="kv__key">Anomaly score</span><span className="kv__value">{d ? formatScore(d.anomaly_score * 100) + '%' : '—'}</span></div>
-            </div>
-            <div>
-              <button type="button" className="btn" disabled={!d || risk.loading} onClick={() => risk.trigger()}>
-                {risk.loading ? 'Evaluating…' : 'Evaluate Refined Risk'}
-              </button>
-              {risk.error ? (
-                <div style={{ marginTop: 10 }}>
-                  <ErrorState error={risk.error} onRetry={() => risk.trigger()} />
-                </div>
-              ) : null}
-              {!d ? (
-                <div className="center-state__hint" style={{ marginTop: 10 }}>
-                  Run a detection first to seed the risk inputs.
-                </div>
-              ) : null}
-            </div>
-            <div>
-              {risk.data ? (
-                <div className="grid grid--2" style={{ gap: 16 }}>
-                  <RiskGauge value={risk.data.refined_risk_score} size={220} />
-                  <RiskFlow model={risk.data} />
-                </div>
-              ) : (
-                <div className="center-state__hint">
-                  The refined risk and decision trace will appear here.
-                </div>
-              )}
-            </div>
-          </div>
+      <div className="section-spacer">
+        <Card
+          title="Adaptive Risk Evaluation"
+          sub="Evaluate how behaviour and anomaly signals influence risk"
+        >
+          <RiskEvaluation
+            defaults={{
+              initial_risk_score: 62,
+              malicious_probability: 0.8,
+              anomaly_score: 0.7,
+              behaviour_deviation_score: 72,
+            }}
+          />
         </Card>
       </div>
     </div>
@@ -172,3 +193,4 @@ export function ThreatDetection() {
 }
 
 export default ThreatDetection
+

@@ -36,13 +36,30 @@ def _stats(arr: np.ndarray) -> Dict[str, float]:
 
 
 class BehaviourBaseline:
-    def __init__(self, baseline: Dict[str, Any], baseline_id: str | None = None, created_at: float | None = None):
+    def __init__(
+        self,
+        baseline: Dict[str, Any],
+        baseline_id: str | None = None,
+        created_at: float | None = None,
+        generator: str | None = None,
+        sample_count: int | None = None,
+        seed: int | None = None,
+    ):
         self.baseline = baseline
         self.baseline_id = baseline_id or f"baseline_{int(time.time())}"
         self.created_at = created_at or time.time()
+        # Optional provenance metadata. Old baseline files without these
+        # fields still load; the attributes are then None.
+        self.generator = generator
+        self.sample_count = sample_count
+        self.seed = seed
 
     @staticmethod
-    def from_observations(observations: List[Dict[str, Any]], baseline_id: str | None = None) -> "BehaviourBaseline":
+    def from_observations(
+        observations: List[Dict[str, Any]],
+        baseline_id: str | None = None,
+        metadata: Dict[str, Any] | None = None,
+    ) -> "BehaviourBaseline":
         if not observations:
             raise ValueError("no observations to build baseline")
         merged: Dict[str, List[float]] = {k: [] for k in BEHAVIOUR_NUMERIC_FIELDS}
@@ -54,14 +71,31 @@ class BehaviourBaseline:
         base: Dict[str, Any] = {}
         for k in BEHAVIOUR_NUMERIC_FIELDS:
             base[k] = _stats(np.array(merged[k], dtype=float))
-        return BehaviourBaseline({"features": base}, baseline_id=baseline_id)
+        meta = dict(metadata or {})
+        return BehaviourBaseline(
+            {"features": base},
+            baseline_id=baseline_id,
+            generator=meta.get("generator"),
+            sample_count=meta.get("sample_count"),
+            seed=meta.get("seed"),
+        )
 
     def to_dict(self) -> Dict[str, Any]:
-        return {
+        out: Dict[str, Any] = {
             "baseline_id": self.baseline_id,
             "created_at": self.created_at,
             "baseline": self.baseline,
         }
+        metadata: Dict[str, Any] = {}
+        if self.generator is not None:
+            metadata["generator"] = self.generator
+        if self.sample_count is not None:
+            metadata["sample_count"] = self.sample_count
+        if self.seed is not None:
+            metadata["seed"] = self.seed
+        if metadata:
+            out["metadata"] = metadata
+        return out
 
     def save(self, path: Union[str, Path] = DEFAULT_BASELINE_PATH) -> Path:
         return save_json(self.to_dict(), path)
@@ -69,8 +103,22 @@ class BehaviourBaseline:
     @classmethod
     def load(cls, path: Union[str, Path] = DEFAULT_BASELINE_PATH) -> "BehaviourBaseline":
         d = load_json(path)
-        return cls(d["baseline"], baseline_id=d.get("baseline_id"), created_at=d.get("created_at"))
+        meta = d.get("metadata") if isinstance(d.get("metadata"), dict) else {}
+        return cls(
+            d["baseline"],
+            baseline_id=d.get("baseline_id"),
+            created_at=d.get("created_at"),
+            generator=meta.get("generator"),
+            sample_count=meta.get("sample_count"),
+            seed=meta.get("seed"),
+        )
 
 
-def create_baseline_from_normal(observations: List[Dict[str, Any]]) -> BehaviourBaseline:
-    return BehaviourBaseline.from_observations(observations)
+def create_baseline_from_normal(
+    observations: List[Dict[str, Any]],
+    baseline_id: str | None = None,
+    metadata: Dict[str, Any] | None = None,
+) -> BehaviourBaseline:
+    return BehaviourBaseline.from_observations(
+        observations, baseline_id=baseline_id, metadata=metadata
+    )

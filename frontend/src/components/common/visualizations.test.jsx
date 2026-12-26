@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react'
 import { RiskGauge } from './RiskGauge'
 import { RiskFlow } from './RiskFlow'
 import { DeviationBars } from './DeviationBars'
+import { ErrorState, LoadingState } from './States'
+import { zoneForScore } from '../../utils/format'
 import { cleanupFetchMock } from '../../test/server'
 
 describe('risk + behaviour visualizations', () => {
@@ -23,6 +25,29 @@ describe('risk + behaviour visualizations', () => {
     expect(screen.getByRole('img')).toHaveAccessibleName(/LOW/)
   })
 
+  it('uses the established risk boundaries and displays their ranges', () => {
+    expect(zoneForScore(29.9).label).toBe('LOW')
+    expect(zoneForScore(30).label).toBe('MEDIUM')
+    expect(zoneForScore(69.9).label).toBe('MEDIUM')
+    expect(zoneForScore(70).label).toBe('HIGH')
+
+    render(<RiskGauge value={30} />)
+    expect(screen.getByText('0-29 LOW')).toBeInTheDocument()
+    expect(screen.getByText('30-69 MEDIUM')).toBeInTheDocument()
+    expect(screen.getByText('70-100 HIGH')).toBeInTheDocument()
+  })
+
+  it('renders loading and error messages with readable punctuation', () => {
+    render(
+      <>
+        <LoadingState />
+        <ErrorState error={{ status: 503, message: 'Service unavailable' }} />
+      </>
+    )
+    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByText('HTTP 503 — Service unavailable')).toBeInTheDocument()
+  })
+
   it('renders the decision trace with the exact backend values', () => {
     render(
       <RiskFlow
@@ -38,6 +63,7 @@ describe('risk + behaviour visualizations', () => {
     )
     expect(screen.getByText('Initial Risk')).toBeInTheDocument()
     expect(screen.getByText('+21.5')).toBeInTheDocument()
+    expect(screen.getAllByText('↓').length).toBeGreaterThan(0)
     expect(screen.getByText('BLOCK')).toBeInTheDocument()
   })
 

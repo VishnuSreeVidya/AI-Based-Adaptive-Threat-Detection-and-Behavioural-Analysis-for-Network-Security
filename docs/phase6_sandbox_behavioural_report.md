@@ -33,8 +33,7 @@ Explicit safety policy enforced via sandbox.safety.SandboxSafety with safe failu
 
 ## 4. Behaviour event schema
 
-BehaviourEvent (dataclass) fields: event_type, 	imestamp, process_name, ile_operation, ile_count, ytes_read, ytes_written, connection_count, ailed_login_count, destination_count, 
-ew_destination_count, device_change, ccess_frequency, duration, data_volume. Validation rejects negative values and malformed input.
+BehaviourEvent (dataclass) fields: `event_type`, `timestamp`, `process_name`, `file_operation`, `file_count`, `bytes_read`, `bytes_written`, `connection_count`, `failed_login_count`, `destination_count`, `new_destination_count`, `device_change`, `access_frequency`, `duration`, `data_volume`. Validation rejects negative values and malformed input.
 
 ---
 
@@ -55,7 +54,7 @@ All represent synthetic/test behaviours only (no real network connections or att
 
 ## 6. Behavioural feature extraction
 
-BehaviourCollector records events, validates them, aggregates to BehaviourFeatures (totals + counts + duration + ehaviour_features metadata). Evidence serialized to JSON in sandbox/outputs/.
+BehaviourCollector records events, validates them, aggregates to BehaviourFeatures (totals + counts + duration + `behaviour_features` metadata). Evidence serialized to JSON in `sandbox/outputs/`.
 
 ---
 
