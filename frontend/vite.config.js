@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 
 // Vitest configuration lives inside this shared Vite config file.
 export default defineConfig({
+  base: '/AI-Based-Adaptive-Threat-Detection-and-Behavioural-Analysis-for-Network-Security/',
   plugins: [react()],
   server: {
     port: 5173,

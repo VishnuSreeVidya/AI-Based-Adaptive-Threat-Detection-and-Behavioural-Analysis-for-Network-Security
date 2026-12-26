@@ -176,6 +176,12 @@ npm run dev
 
 Then open http://127.0.0.1:5173. Verify the API at http://127.0.0.1:8001/health.
 
+### GitHub Pages
+
+The frontend is published at [the GitHub Pages application](https://vishnusreevidya.github.io/AI-Based-Adaptive-Threat-Detection-and-Behavioural-Analysis-for-Network-Security/). Its routes use URL fragments so navigation and refreshes work on GitHub Pages.
+
+GitHub Pages hosts only the static React frontend; it cannot run FastAPI or ML inference. API-backed detection, risk evaluation, monitoring, sandbox verification, threat review, and live status features require a separately hosted backend. Set `VITE_API_BASE_URL` when building the frontend and configure the backend to allow the Pages origin. Without that, the frontend uses its existing local development default (`http://127.0.0.1:8001`), which is not publicly reachable by site visitors.
+
 ### Frontend commands
 
 ```bash
@@ -208,7 +214,7 @@ pytest
 
 ## Documentation
 
-See `docs/final_project_report.md` for the consolidated final project report covering architecture, methodology, verified experimental results, recent hardening fixes, limitations, and conclusion.
+See the [final project report](docs/final_project_report.md) for the consolidated report covering architecture, methodology, verified experimental results, recent hardening fixes, limitations, and conclusion.
 
 ## License
 
